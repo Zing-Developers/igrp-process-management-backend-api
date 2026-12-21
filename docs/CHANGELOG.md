@@ -1,5 +1,45 @@
 # Changelog — Plataforma de Process Management IRN
 
+## 2026-12 · Refresh CVE (relatório de dezembro) e sweep OSV
+
+O relatório trouxe 7 CVEs comuns às duas apps. O relatório manda subir o
+`spring-boot-starter-parent` para 4.0.8+, mas a causa está em três bibliotecas e só uma delas
+precisa mesmo do Boot 4:
+
+| CVE | Biblioteca | Fix | Estado |
+|---|---|---|---|
+| CVE-2026-101356, CVE-2026-101296 | `tomcat-embed-core` 10.1.59 | 10.1.61 | `tomcat.version=10.1.63` |
+| CVE-2026-110879 | `jackson-databind` 2.21.6 | 2.21.8 | `jackson-bom.version=2.21.10` |
+| CVE-2026-8763, CVE-2026-13506 | `bcprov-jdk18on` 1.84 | 1.85 | BC 1.87 (`bcprov`, `bcpkix`, `bcutil`) |
+| CVE-2026-47884 (XsltView), CVE-2026-47890 (SSE com fragments) | `spring-webmvc` 6.2.19 | 7.0.9 | não afectado, ver abaixo |
+
+O sweep OSV da árvore resolvida apanhou mais: `jackson-core`/`databind` (4 ALTO, fechados pelo
+mesmo 2.21.10), `guava` 33.7.2-jre, `lz4-java` 1.11.4, `snappy-java` 1.1.10.12 (management),
+`spring-data-commons` 3.5.13, `opentelemetry` 1.67.0 com o `opentelemetry-instrumentation-bom`
+2.33.0 e, só no studio, `spring-data-rest` 4.5.13 (4 CVEs, dois ALTO: JSON Patch e SpEL) e
+`micrometer` 1.15.12. O micrometer entra por import do `micrometer-bom` acima do
+`process-runtime-bom`, como o jackson e o security: a property sozinha perde para esse BOM.
+O framework passa o `bcprov` do `process-runtime-irn-integration` para 1.87 na próxima release;
+as apps já o fixam por `dependencyManagement` e não ficam à espera.
+
+**Não afectado (Spring Framework 6.2.19).** A linha 6.2 não tem release OSS com o fix; só a 7.0.9,
+que obriga a Boot 4. As três CVEs dependem de APIs que nenhuma das apps usa:
+
+- CVE-2026-47884: só o `XsltView` lê o caminho afectado. Não há views XSLT; as apps são APIs REST
+  que devolvem JSON.
+- CVE-2026-47890: só afecta respostas SSE que renderizam fragments (`FragmentsRendering`). Não há
+  `SseEmitter`, `ServerSentEvent` nem fragments no código.
+- CVE-2026-59281 (MODERADO, `spring-web`): XSS via `EscapedErrors`, usado pelas tags de formulário
+  JSP/FreeMarker. Não há templates server-side.
+
+Ficam por fechar até à migração para Boot 4. Também ficam `commons-lang` 2.6 e
+`commons-configuration` 1.10 (MODERADO e BAIXO), que vêm do eureka-client e não têm versão
+corrigida.
+
+**Validação:** management 385/385 testes; studio 42/43 (a falha é a pré-existente do
+`contextLoads`, `${KUBERNETES_DISCOVERY_ENABLED}`). O `dependency-check` do management não correu
+desta vez: a NVD devolveu 429. Re-scan OSV depois dos bumps: só sobram as cinco acima.
+
 ## 2026-10 · Webhooks: falhas visíveis, retries e reprocessamento
 
 Os dois delegates de webhook eram singletons com os campos BPMN injectados a cada execução: dois
